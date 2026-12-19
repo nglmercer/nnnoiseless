@@ -34,6 +34,12 @@ function createEngineStream(bytes: Uint8Array) {
   let length = ENGINE_DELAY;
   let read = 0;
   function produced(samples: Float32Array) {
+    // Production and drainage balance exactly in steady state, but nothing
+    // enforced that before: a broken invariant wrapped onto unread samples
+    // silently. Fail loudly instead, as the worklet's own ring already does.
+    if (length + samples.length > queue.length) {
+      throw new Error('Engine output queue overflow');
+    }
     for (const sample of samples) {
       queue[(read + length++) % queue.length] = sample;
     }
@@ -76,7 +82,8 @@ function renderOffline(
   const output = new Float32Array(samples.length);
   let offset = 0;
   for (const part of parts) {
-    output.set(part.subarray(0, output.length - offset), offset);
+    const count = Math.min(part.length, output.length - offset);
+    if (count > 0) output.set(part.subarray(0, count), offset);
     offset += part.length;
   }
   if (offset !== output.length || !output.every(Number.isFinite)) {
@@ -170,7 +177,9 @@ worker.onmessage = async ({ data }) => {
       const out = await run(frame);
       const offset = i - delay;
       if (offset + hop > 0) {
-        output.set(out.subarray(Math.max(0, -offset), samples.length - offset), Math.max(0, offset));
+        const begin = Math.max(0, -offset);
+        const end = Math.min(hop, samples.length - offset);
+        if (end > begin) output.set(out.subarray(begin, end), Math.max(0, offset));
       }
       if (performance.now() - last > 150) {
         worker.postMessage({ progress: Math.floor(100 * i / (samples.length + delay)) });

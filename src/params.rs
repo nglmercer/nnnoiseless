@@ -1,5 +1,12 @@
 //! Tunable knobs for the denoiser.
 
+/// The most frames of lookahead [`DenoiseParams::lookahead`] accepts, ten seconds worth.
+///
+/// Onset protection needs a frame or two; even this generous ceiling costs only a few
+/// megabytes, while an uncapped value — one bad calculation away in any caller — could
+/// abort the process on allocation failure.
+pub const MAX_LOOKAHEAD: usize = 1000;
+
 /// Controls how the per-band gains produced by the neural network are turned into the gains
 /// that actually get applied.
 ///
@@ -159,9 +166,12 @@ impl DenoiseParams {
     /// onset through intact. The cost is `lookahead` extra frames of latency, so this is meant
     /// for offline processing; it defaults to `0`.
     ///
+    /// Values beyond [`MAX_LOOKAHEAD`] are clamped: every frame of lookahead costs memory and
+    /// latency, and a window that long serves no purpose the parameter was designed for.
+    ///
     /// See [`crate::DenoiseState::latency_frames`] for the resulting delay.
     pub fn lookahead(mut self, frames: usize) -> DenoiseParams {
-        self.lookahead = frames;
+        self.lookahead = frames.min(MAX_LOOKAHEAD);
         self
     }
 
@@ -269,6 +279,12 @@ mod tests {
                 .pitch_interval(0)
                 .pitch_interval_value(),
             1
+        );
+        assert_eq!(
+            DenoiseParams::default()
+                .lookahead(usize::MAX)
+                .lookahead_value(),
+            crate::MAX_LOOKAHEAD
         );
     }
 }

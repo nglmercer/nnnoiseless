@@ -44,7 +44,7 @@ pub use fastenhancer::{
 };
 pub use features::DenoiseFeatures;
 pub use multi::{ChannelLink, MultiDenoiser};
-pub use params::DenoiseParams;
+pub use params::{DenoiseParams, MAX_LOOKAHEAD};
 pub use resample::Resampler;
 pub use rnn::{Activation, DenseLayer, GruLayer, RnnModel};
 #[cfg(feature = "dasp")]
